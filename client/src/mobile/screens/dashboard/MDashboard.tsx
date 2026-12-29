@@ -152,6 +152,7 @@ export default function MDashboard(): React.ReactElement {
       <>
         <div className="mt-4 flex items-center justify-between gap-2">
           <h1 className="min-w-0 flex-1 text-title font-bold tracking-tight text-m-ink">{t('nav.myTrips')}</h1>
+          <button type="button" className="font-semibold text-m-act" onClick={() => navigate('/compare')}>Comparar</button>
           {(!showEmpty || hasTrips) && (
             <button
               type="button"

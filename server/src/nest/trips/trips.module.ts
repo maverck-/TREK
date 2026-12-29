@@ -28,6 +28,7 @@ import { TripPromptsMcp } from './trip-prompts.mcp';
 import { TripWritesService } from './trip-writes.service';
 import { TripsStorageRefsService } from './trips-storage-refs.service';
 import { TripsController } from './trips.controller';
+import { CompareController } from '../compare/compare.controller';
 import { MAX_COVER_SIZE, TRIP_COVER_FILE_FILTER } from './trips.controller';
 import { TripsMcp } from './trips.mcp';
 import { TripsRpc } from './trips.rpc';
@@ -74,7 +75,7 @@ import { MulterModule } from '@nestjs/platform-express';
     TripReadModelModule,
     SettingsModule,
   ],
-  controllers: [TripsController],
+  controllers: [TripsController, CompareController],
   providers: [TripsService, TripWritesService, TripsMcp, TripPromptsMcp, TripsRpc, TripsStorageRefsService],
   // Exported for FeedsModule (ICS feeds) and PluginsModule (RPC host injection).
   exports: [TripsService],
