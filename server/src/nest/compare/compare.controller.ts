@@ -53,7 +53,7 @@ export class CompareController implements OnModuleDestroy {
 
   private get(id: string, user: User, owner = false): Row {
     const row = this.db.prepare('SELECT c.* FROM comparisons c JOIN members m ON m.id=c.id WHERE c.id=? AND m.user=?').get(id,user.id) as Row | undefined;
-    if (!row) throw new NotFoundException();
+    if (!row) throw new ForbiddenException();
     if (owner && row.owner !== user.id) throw new ForbiddenException();
     return row;
   }
