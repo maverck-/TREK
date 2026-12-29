@@ -9,6 +9,8 @@ import './compare.css'
 type Option = {
   id: string; title: string; country: string; airport: string; route: string; attractions: string
   costs: (number | null)[]; notes: string; source: string; start: string; end: string
+  references?: { label: string; url: string }[]
+  suggestedDates?: string
 }
 type Plan = {
   title: string; origin: string; start: string; end: string; budget: number
@@ -27,7 +29,19 @@ function calculate(option: Option, plan: Plan) {
   const base = option.costs.includes(null) ? null : option.costs.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
   const total = base === null ? null : Math.round(base * (100 + plan.buffer)) / 100
   const margin = total === null ? null : Math.round((plan.budget - total) * 100) / 100
-  return { base, total, margin }
+  const otherCosts = option.costs.slice(1)
+  const flightLimit = otherCosts.includes(null) ? null :
+    Math.max(0, Math.floor(plan.budget * 10000 / (100 + plan.buffer) -
+      otherCosts.reduce<number>((sum, value) => sum + Math.round((value ?? 0) * 100), 0)) / 100)
+  return { base, total, margin, flightLimit }
+}
+
+function Sources({ option }: { option: Option }) {
+  const links = option.references ?? []
+  return <div className="compare-actions">
+    {option.source.startsWith('https://') && <a href={option.source} target="_blank" rel="noreferrer">Fuente principal</a>}
+    {links.map(link => <a key={link.url} href={link.url} target="_blank" rel="noreferrer">{link.label}</a>)}
+  </div>
 }
 
 function blankOption(): Option {
@@ -179,13 +193,14 @@ export default function ComparePage() {
           </div>
           {view === 'comparison' ? <div className="compare-table">
             <table><thead><tr><th>Por dos personas</th>{chosen.map(o => <th key={o.id}>{o.title}</th>)}</tr></thead>
-              <tbody>{[...labels, 'Subtotal', 'Imprevistos', 'Total USD', 'Total CLP', 'Margen', 'Ruta', 'Fechas', 'Atractivos', 'Notas', 'Preferencias'].map((label, index) =>
+              <tbody>{[...labels, 'Subtotal', 'Imprevistos', 'Total USD', 'Total CLP', 'Margen', 'Ruta', 'Fechas', 'Atractivos', 'Notas', 'Preferencias', 'Tope de vuelos con equipaje', 'Fuentes'].map((label, index) =>
                 <tr key={label}><th>{label}</th>{chosen.map(o => {
-                  const { base, total, margin } = calculate(o, plan)
+                  const { base, total, margin, flightLimit } = calculate(o, plan)
                   const values = [...o.costs.map(c => money(c)), money(base), money(base === null || total === null ? null : total - base),
                     money(total), money(total === null ? null : total * plan.rate, 'CLP'), money(margin), o.route,
-                    o.start ? o.start + ' al ' + o.end : 'Por definir', o.attractions, o.notes,
-                    board.votes.filter(v => v.optionId === o.id && v.favorite).map(v => board.members.find(m => m.user === v.user)?.name).join(', ')]
+                    o.start ? o.start + ' al ' + o.end : o.suggestedDates || 'Por definir', o.attractions, o.notes,
+                    board.votes.filter(v => v.optionId === o.id && v.favorite).map(v => board.members.find(m => m.user === v.user)?.name).join(', '),
+                    money(flightLimit), <Sources option={o} />]
                   return <td key={o.id}>{values[index] || 'Sin datos'}</td>
                 })}</tr>)}
                 {canEdit && <tr><th>Elegir ruta</th>{chosen.map(o => <td key={o.id}><button disabled={busy} onClick={() => convert(o)}>Crear viaje</button></td>)}</tr>}
@@ -193,7 +208,7 @@ export default function ComparePage() {
             </table>
           </div> : <div className="compare-grid">
             {visible.map((o, index) => {
-              const { total, margin } = calculate(o, plan)
+              const { total, margin, flightLimit } = calculate(o, plan)
               const votes = board.votes.filter(v => v.optionId === o.id)
               const mine = votes.find(v => v.user === user?.id)
               return <article key={o.id} className={selected.includes(o.id) ? 'selected' : ''}>
@@ -204,20 +219,22 @@ export default function ComparePage() {
                 </div>
                 <div className="compare-card">
                   <h2>{o.title}</h2>
-                  <span>{o.start ? o.start + ' al ' + o.end : 'Fechas por definir'} · Estimación</span>
+                  <span>{o.start ? o.start + ' al ' + o.end : o.suggestedDates || 'Fechas por definir'} · Estimación</span>
                   <strong>{money(total)}</strong>
                   <span>{money(total === null ? null : total * plan.rate, 'CLP')}</span>
                   {margin !== null && <span className={margin < 0 ? 'over' : 'under'}>{margin < 0 ? 'Exceso' : 'Margen'} {money(Math.abs(margin))}</span>}
                   <details><summary>Ruta y costos</summary>
                     <p>{o.route}</p><p>{o.attractions}</p>
                     {labels.map((label, i) => <div className="compare-line" key={label}>{label}<b>{money(o.costs[i])}</b></div>)}
+                    <p>Máximo para vuelos con equipaje, manteniendo los demás gastos {money(flightLimit)}</p>
                     <p>{o.notes}</p>
-                    {o.source.startsWith('https://') && <a href={o.source} target="_blank" rel="noreferrer">Fuente</a>}
+                    <Sources option={o} />
                   </details>
                   {votes.filter(v => v.comment || v.favorite).map(v => <span key={v.user}>{v.favorite ? '♥ ' : ''}{board.members.find(m => m.user === v.user)?.name} {v.comment}</span>)}
                   <div className="compare-actions">
                     <button aria-pressed={selected.includes(o.id)} onClick={() => toggle(o.id)}>{selected.includes(o.id) ? 'Quitar' : 'Comparar'}</button>
                     {canEdit && <button onClick={() => edit(o)}>Editar</button>}
+                    {canEdit && <button onClick={() => edit({ ...o, id: crypto.randomUUID(), title: o.title + ' (variante)' })}>Duplicar</button>}
                     {!board.chosen && <button disabled={busy} onClick={() => {
                       const comment = window.prompt('Comentario para tus compañeros', mine?.comment ?? '')
                       if (comment !== null) vote(o.id, !!mine?.favorite, comment)

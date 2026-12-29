@@ -9,6 +9,10 @@ const option = z.object({
   costs: z.array(money.nullable()).length(5),
   notes: z.string().max(2000), source: z.string().max(1000),
   start: date, end: date,
+  references: z.array(z.object({
+    label: label, url: z.url({ protocol: /^https$/ }).max(1000),
+  })).max(12).optional(),
+  suggestedDates: z.string().max(140).optional(),
 });
 export const comparison = z.object({
   title: label, origin: label, start: date, end: date,
