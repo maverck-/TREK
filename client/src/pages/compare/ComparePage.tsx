@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, Heart, Plus, Scale, Users } from 'lucide-react'
+import { Heart, Plus, Scale, SlidersHorizontal, Users, X } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { useAuthStore } from '../../store/authStore'
 import Navbar from '../../components/Layout/Navbar'
@@ -50,6 +50,7 @@ function blankOption(): Option {
 }
 
 export default function ComparePage() {
+  const details = useRef<HTMLDialogElement>(null)
   const user = useAuthStore(state => state.user)
   const [boards, setBoards] = useState<{ id: string; title: string }[]>([])
   const [sampleTitle, setSampleTitle] = useState<string>()
@@ -142,8 +143,7 @@ export default function ComparePage() {
     <Navbar />
     <main className="compare-page">
       <div className="compare-inner">
-        <header>
-          <Link to="/dashboard"><ArrowLeft size={16} /> Mis viajes</Link>
+        {ready && !board && (
           <div className="compare-actions">
             <button disabled={busy} onClick={() => add(false)}><Plus size={16} /> Nueva comparación</button>
             <button disabled={busy} onClick={() => {
@@ -151,46 +151,56 @@ export default function ComparePage() {
               if (code) void run(async () => open((await apiClient.post('/compare/join', { code: code.trim() })).data.id))
             }}>Unirme</button>
           </div>
-        </header>
+        )}
         {error && <p role="alert">{error}</p>}
         {!ready && !error && <p>Cargando alternativas…</p>}
         {ready && sampleTitle &&
           <button className="primary" disabled={busy} onClick={() => add(true)}>Cargar {sampleTitle}</button>}
         {plan && board && <>
-          <div className="compare-heading">
-            <div>
-              <select aria-label="Comparación activa" value={board.id} disabled={busy} onChange={e => void run(() => open(e.target.value))}>
-                {boards.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
-              </select>
-              <h1>{plan.title}</h1>
-              <p>{plan.origin} · 2 personas · {plan.nights} noches {plan.start && ' · ' + plan.start + ' al ' + plan.end}</p>
+          <header className="compare-nav">
+            <select aria-label="Comparación activa" value={board.id} disabled={busy} onChange={e => void run(() => open(e.target.value))}>
+              {boards.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
+            </select>
+            <button aria-pressed={view === 'all'} onClick={() => setView('all')}>Alternativas ({plan.options.length})</button>
+            <button aria-pressed={view === 'favorites'} onClick={() => setView('favorites')}>Favoritos</button>
+            <button className="primary" disabled={selected.length < 2} onClick={() => setView('comparison')}><Scale size={16} /> Comparar {selected.length}/4</button>
+            <button className="compare-details" aria-label="Detalles y ajustes" title="Detalles y ajustes" onClick={() => details.current?.showModal()}>
+              <SlidersHorizontal size={17} />
+            </button>
+          </header>
+          <dialog ref={details} aria-labelledby="compare-details-title" onClose={() => setCode('')}>
+            <div className="compare-line">
+              <h2 id="compare-details-title">{plan.title}</h2>
+              <button aria-label="Cerrar" onClick={() => details.current?.close()}><X size={17} /></button>
             </div>
+            <p>{plan.origin} · 2 personas · {plan.nights} noches {plan.start && ' · ' + plan.start + ' al ' + plan.end}</p>
+            <div className="compare-summary">
+              <span>Tope <strong>{money(plan.budget)}</strong></span>
+              <span>Imprevistos <strong>{plan.buffer} %</strong></span>
+              <span>1 USD <strong>{money(plan.rate, 'CLP')}</strong></span>
+              <span>Dentro del tope <strong>{plan.options.filter(o => (calculate(o, plan).margin ?? -1) >= 0).length} de {plan.options.length}</strong></span>
+            </div>
+            <p>Participantes · {board.members.map(m => m.name).join(' y ')}</p>
             <div className="compare-actions">
-              {canEdit && <button onClick={() => configure(plan)}>Ajustar presupuesto</button>}
+              {canEdit && <button onClick={() => { details.current?.close(); configure(plan) }}>Ajustar presupuesto</button>}
+              {canEdit && <button onClick={() => { details.current?.close(); edit(blankOption()) }}><Plus size={16} /> Agregar ruta</button>}
               {owner && <button disabled={busy} onClick={() => void run(async () => setCode((await apiClient.post('/compare/' + board.id + '/invite')).data.code))}>
                 <Users size={16} /> Invitar
               </button>}
               <button disabled={busy} onClick={() => void run(async () => setBoard((await apiClient.get('/compare/' + board.id)).data))}>Actualizar</button>
+              <button disabled={busy} onClick={() => { details.current?.close(); add(false) }}>Nueva comparación</button>
+              <button disabled={busy} onClick={() => {
+                details.current?.close()
+                const invite = window.prompt('Código de invitación')
+                if (invite) void run(async () => open((await apiClient.post('/compare/join', { code: invite.trim() })).data.id))
+              }}>Unirme</button>
             </div>
-          </div>
-          {code && <p>Comparte este código con la otra persona. Válido por 24 horas y un solo uso. <input readOnly value={code} onClick={e => e.currentTarget.select()} /></p>}
-          <div className="compare-summary">
-            <span>Tope <strong>{money(plan.budget)}</strong></span>
-            <span>Imprevistos <strong>{plan.buffer} %</strong></span>
-            <span>1 USD <strong>{money(plan.rate, 'CLP')}</strong></span>
-            <span>Dentro del tope <strong>{plan.options.filter(o => (calculate(o, plan).margin ?? -1) >= 0).length} de {plan.options.length}</strong></span>
-          </div>
-          <p>Escenarios para dos · Incluyen imprevistos · {board.members.map(m => m.name).join(' y ')}
-          </p>
+            {code && <p>Comparte el código. Válido por 24 horas y un solo uso. <input readOnly value={code} onClick={e => e.currentTarget.select()} /></p>}
+            {error && <p role="alert">{error}</p>}
+          </dialog>
           {board.chosen && <p>Elegida · {plan.options.find(o => o.id === board.chosen)?.title}
             {board.trip ? <> · <Link to={'/trips/' + board.trip}>Abrir viaje</Link> · Comparte el viaje desde sus ajustes.</> : ' · Revisa Mis viajes antes de volver a crear la salida.'}
           </p>}
-          <div className="compare-actions compare-nav">
-            <button aria-pressed={view === 'all'} onClick={() => setView('all')}>Alternativas ({plan.options.length})</button>
-            <button aria-pressed={view === 'favorites'} onClick={() => setView('favorites')}>Favoritos</button>
-            <button className="primary" disabled={selected.length < 2} onClick={() => setView('comparison')}><Scale size={16} /> Comparar {selected.length}/4</button>
-            {canEdit && <button onClick={() => edit(blankOption())}><Plus size={16} /> Agregar ruta</button>}
-          </div>
           {view === 'comparison' ? <div className="compare-table">
             <table><thead><tr><th>Por dos personas</th>{chosen.map(o => <th key={o.id}>{o.title}</th>)}</tr></thead>
               <tbody>{[...labels, 'Subtotal', 'Imprevistos', 'Total USD', 'Total CLP', 'Margen', 'Ruta', 'Fechas', 'Atractivos', 'Notas', 'Preferencias', 'Tope de vuelos con equipaje', 'Fuentes'].map((label, index) =>
@@ -219,7 +229,7 @@ export default function ComparePage() {
                 </div>
                 <div className="compare-card">
                   <h2>{o.title}</h2>
-                  <span>{o.start ? o.start + ' al ' + o.end : o.suggestedDates || 'Fechas por definir'} · Estimación</span>
+                  <span>{o.start ? o.start + ' al ' + o.end : o.suggestedDates || 'Fechas por definir'} · Estimación para dos</span>
                   <strong>{money(total)}</strong>
                   <span>{money(total === null ? null : total * plan.rate, 'CLP')}</span>
                   {margin !== null && <span className={margin < 0 ? 'over' : 'under'}>{margin < 0 ? 'Exceso' : 'Margen'} {money(Math.abs(margin))}</span>}
